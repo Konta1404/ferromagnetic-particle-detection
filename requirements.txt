@@ -1,0 +1,7 @@
+# Exact versions the CSVs in predictions/ were produced with. Newer versions
+# should work, but tiny numeric differences (blur, distance transform) can
+# shift the score by a few thousandths.
+opencv-python==5.1.0.95
+numpy==2.4.6
+scipy==1.17.1
+pytest==9.2.0

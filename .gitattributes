@@ -1,0 +1,8 @@
+# Normalise line endings of source files.
+* text=auto
+
+# Keep CSVs byte-for-byte as detect.py writes them (CRLF, same as gt/).
+*.csv -text
+
+*.jpg binary
+*.png binary
