@@ -1,7 +1,10 @@
-# Exact versions the CSVs in predictions/ were produced with. Newer versions
-# should work, but tiny numeric differences (blur, distance transform) can
-# shift the score by a few thousandths.
+# Exact versions the CSVs in predictions/ were produced with (Python 3.11+).
+# NumPy 2.4 / SciPy 1.17 have no wheels for Python 3.15, so there the next
+# releases are used; both sets (and OpenCV 4.14) were checked to produce
+# byte-identical CSVs.
 opencv-python==5.1.0.95
-numpy==2.4.6
-scipy==1.17.1
+numpy==2.4.6; python_version < "3.15"
+numpy==2.5.5; python_version >= "3.15"
+scipy==1.17.1; python_version < "3.15"
+scipy==1.18.1; python_version >= "3.15"
 pytest==9.2.0

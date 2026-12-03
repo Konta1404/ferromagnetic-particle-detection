@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import multiprocessing
 import os
 import sys
 import time
@@ -84,7 +85,10 @@ def main(argv: list[str] | None = None) -> int:
     jobs = [(path, args.output, args.viz, params) for path in images]
     workers = args.workers or min(len(jobs), os.cpu_count() or 1)
     failures = 0
-    with ProcessPoolExecutor(max_workers=workers) as pool:
+    # "spawn" on every OS (the Windows/macOS default): forking a process whose
+    # OpenCV/BLAS thread pools are already running can deadlock on Linux.
+    context = multiprocessing.get_context("spawn")
+    with ProcessPoolExecutor(max_workers=workers, mp_context=context) as pool:
         futures = [pool.submit(process_image, *job) for job in jobs]
         for path, future in zip(images, futures):
             try:

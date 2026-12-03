@@ -26,7 +26,9 @@ images/, gt/              ulazne slike i referentne anotacije (iz zadatka)
 
 ## Pokretanje
 
-Potreban je Python 3.10+.
+Potreban je Python 3.11 ili noviji. Isprobano na Windows 11 (Python 3.11) i
+Ubuntu 24.04 (Python 3.12); za Python 3.15 `requirements.txt` sam bira novije
+verzije NumPy/SciPy koje za njega postoje.
 
 ### 1. Instalacija zavisnosti
 
@@ -38,6 +40,10 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
+Ako PowerShell odbije da pokrene `Activate.ps1` ("running scripts is
+disabled"), prvo dozvoli skripte za tu sesiju:
+`Set-ExecutionPolicy -Scope Process Bypass`.
+
 Linux / macOS:
 
 ```bash
@@ -46,6 +52,9 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
+Na Ubuntu/Debian-u, ako `python3 -m venv` javi da `ensurepip` nije dostupan,
+prvo instaliraj paket `python3-venv` (`sudo apt install python3-venv`).
+
 ### 2. Detekcija
 
 ```bash
@@ -53,7 +62,8 @@ python detect.py images/ predictions/
 ```
 
 Za svaku sliku `images/X.jpg` nastaje `predictions/X.csv`. Slike se obrađuju
-paralelno (jedan proces po slici).
+paralelno (jedan proces po slici). Svaki proces zauzima ~550 MB RAM-a (svih 6
+zajedno ~3.3 GB); na računaru sa manje memorije dodaj npr. `--workers 2`.
 
 Dodatne opcije:
 
@@ -94,7 +104,8 @@ su upravo izlaz `detect.py` sa podrazumijevanim parametrima):
 | V6    |    566 |  558 |  0.7560 |
 | **prosjek** | | | **0.7043** |
 
-Obrada svih 6 slika traje ~21 s (paralelno), ~7–20 s po slici.
+Obrada svih 6 slika traje ~21 s (paralelno, računar sa 12 jezgara), ~7–20 s
+po slici.
 
 Napomene:
 
@@ -105,9 +116,10 @@ Napomene:
   vrijednosti većine parametara daju 0.69–0.70, ali neki su osjetljiviji
   (`crack_radius` ±1 → ~0.67, `blur_sigma` ±0.1 → ~0.68–0.69). Rezultat je,
   dakle, podešen na ove slike i na novim slikama realno je očekivati nešto niži.
-- CSV-ovi su dobijeni sa tačnim verzijama iz `requirements.txt`. Druge verzije
-  OpenCV/NumPy/SciPy rade, ali sitne numeričke razlike mogu pomjeriti rezultat
-  za nekoliko hiljaditih.
+- Bajt-identični CSV-ovi (i isti `mean_f1`) dobijeni su na Windows 11 i
+  Ubuntu 24.04, sa verzijama iz `requirements.txt`, sa NumPy 2.5.5 + SciPy
+  1.18.1 i sa OpenCV 4.14. Neke druge verzije biblioteka mogle bi zbog sitnih
+  numeričkih razlika pomjeriti rezultat za nekoliko hiljaditih.
 
 ## Kako algoritam radi
 
