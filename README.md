@@ -1,178 +1,139 @@
-# Detekcija feromagnetnih čestica na mikroskopskim slikama
+# Ferromagnetic Particle Detection
 
-Rješenje OpenCV domaćeg zadatka: za svaku mikroskopsku sliku poprečnog presjeka
-prstena pronalaze se pojedinačne čestice i za svaku se u CSV upisuje orijentisani
-bounding box (centar, površina, duža/kraća strana, ugao).
+Classical computer vision pipeline for detecting and segmenting individual ferromagnetic particles in cross-sectional microscopy images. The detector separates touching grains and exports oriented bounding boxes and geometric measurements to CSV.
 
-Koristi se isključivo klasična obrada slike (OpenCV + NumPy + SciPy) — **bez
-ikakvih modela mašinskog učenja**.
+**Python · OpenCV · NumPy · SciPy · pytest**
 
-## Struktura
+Originally developed as a university computer vision assignment. No trained machine-learning models or ground-truth annotations are required during inference.
 
-```
-detect.py                 CLI: slike -> CSV fajlovi (+ opciono vizuelizacija)
-grade.py                  skripta za ocjenjivanje (data uz zadatak)
-particles/
-    config.py             svi parametri algoritma na jednom mjestu (Params)
-    segmentation.py       glavni tok: maska, pukotine, sjemena, rast regiona, spajanje
-    morphology.py         morfološki alati (rekonstrukcija, h-maksimumi, susjedstvo regiona)
-    refinement.py         popravka oblika regiona (rezanje, spajanje, dijeljenje)
-    geometry.py           region -> orijentisani box (minAreaRect)
-    io.py                 čitanje slika, pisanje CSV-a u traženom formatu
-tests/test_pipeline.py    jedinični i end-to-end testovi (pytest)
-predictions/              izlazni CSV fajlovi za date slike (V1..V6)
-images/, gt/              ulazne slike i referentne anotacije (iz zadatka)
-```
+## Results at a glance
 
-## Pokretanje
+| Mean F1 | Images evaluated | Reported batch runtime |
+| --- | --- | --- |
+| **0.7043** | 6 | ~21 s on a 12-core machine |
 
-Potreban je Python 3.11 ili noviji. Isprobano na Windows 11 (Python 3.11) i
-Ubuntu 24.04 (Python 3.12); za Python 3.15 `requirements.txt` sam bira novije
-verzije NumPy/SciPy koje za njega postoje.
+![Oriented bounding boxes from the first sample's stored predictions](docs/prediction-map.svg)
 
-### 1. Instalacija zavisnosti
+*Box-only visualization of actual stored predictions for V1, fitted to the predicted extents. This is not a pixel-level segmentation mask.*
 
-Windows (PowerShell):
+[View the original V1 micrograph](images/V1.jpg) · [View the corresponding CSV](predictions/V1.csv)
 
-```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-```
+## Features
 
-Ako PowerShell odbije da pokrene `Activate.ps1` ("running scripts is
-disabled"), prvo dozvoli skripte za tu sesiju:
-`Set-ExecutionPolicy -Scope Process Bypass`.
+- Instance segmentation using adaptive thresholding, morphological filtering and seeded watershed.
+- Shape-aware splitting and merging of touching or fragmented particles.
+- Oriented bounding boxes with centroid, area, major/minor axis lengths and orientation.
+- Parallel batch processing, configurable algorithm parameters and optional image overlays.
+- Unit and integration tests covering geometry, morphology, segmentation, CSV output and the CLI.
 
-Linux / macOS:
+## Quick start
+
+Python 3.11+ is required. Install the versions specified in [requirements.txt](requirements.txt).
 
 ```bash
-python3 -m venv .venv
+python -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
-Na Ubuntu/Debian-u, ako `python3 -m venv` javi da `ensurepip` nije dostupan,
-prvo instaliraj paket `python3-venv` (`sudo apt install python3-venv`).
+On Windows PowerShell, activate the environment with `.venv\Scripts\Activate.ps1` instead. If script execution is blocked, use `Set-ExecutionPolicy -Scope Process Bypass` for the current session. On Debian/Ubuntu, install `python3-venv` if virtual environment creation fails.
 
-### 2. Detekcija
+### Run detection
 
 ```bash
 python detect.py images/ predictions/
+python detect.py images/V1.jpg out/ --viz viz/ --workers 1
 ```
 
-Za svaku sliku `images/X.jpg` nastaje `predictions/X.csv`. Slike se obrađuju
-paralelno (jedan proces po slici). Svaki proces zauzima ~550 MB RAM-a (svih 6
-zajedno ~3.3 GB); na računaru sa manje memorije dodaj npr. `--workers 2`.
+The second command generates a CSV in `out/` and a JPEG with detected bounding boxes in `viz/`. Each process uses approximately 550 MB of RAM according to the original benchmark; use `--workers 2` to limit memory usage when processing multiple images.
 
-Dodatne opcije:
+Override parameters (Bash):
 
 ```bash
-python detect.py images/ predictions/ --viz viz/     # sačuva i slike sa iscrtanim boxovima
-python detect.py images/V3.jpg predictions/          # samo jedna slika
-python detect.py images/ out/ --params '{"threshold_offset": 20}'   # promjena parametra (bash)
+python detect.py images/ out/ --params '{"threshold_offset": 20}'
 python detect.py --help
 ```
 
-U Windows PowerShell-u navodnici unutar JSON-a moraju se escape-ovati:
-`--params '{\"threshold_offset\": 20}'`.
+PowerShell may require escaping the JSON quotes depending on its native argument-passing mode.
 
-### 3. Ocjena
+### Evaluate and test
 
 ```bash
 python grade.py gt/ predictions/
-```
-
-### 4. Testovi
-
-```bash
 python -m pytest -q
 ```
 
-## Rezultat
+The supplied grader compares oriented bounding boxes against reference annotations and reports an area-weighted F1 averaged across IoU thresholds and images.
 
-`python grade.py gt/ predictions/` nad datim slikama (CSV-ovi u `predictions/`
-su upravo izlaz `detect.py` sa podrazumijevanim parametrima):
+## Algorithm
 
-| slika | n_pred | n_gt | mean_f1 |
-|-------|-------:|-----:|--------:|
-| V1    |    800 |  737 |  0.7954 |
-| V2    |    947 |  913 |  0.7830 |
-| V3    |    524 |  463 |  0.5841 |
-| V4    |    833 |  858 |  0.7418 |
-| V5    |    429 |  399 |  0.5653 |
-| V6    |    566 |  558 |  0.7560 |
-| **prosjek** | | | **0.7043** |
+```mermaid
+flowchart TD
+    A[Microscopy image] --> B[Lab color feature + Gaussian smoothing]
+    B --> C[Otsu threshold + morphological cleanup]
+    C --> D[Crack detection + core extraction]
+    D --> E[Distance transform + h-maxima seeds]
+    E --> F[IFT watershed]
+    F --> G[Region merging + shape refinement]
+    G --> H[Oriented bounding boxes]
+    H --> I[CSV + optional overlays]
+```
 
-Obrada svih 6 slika traje ~21 s (paralelno, računar sa 12 jezgara), ~7–20 s
-po slici.
+1. **Feature extraction:** Convert the BGR image to Lab and combine lightness with weighted redness. Apply Gaussian smoothing and percentile normalization; reject low-contrast frames.
+2. **Foreground mask:** Apply an image-specific Otsu threshold with an adjustable offset. Remove small bright artifacts and fill small dark holes.
+3. **Crack detection:** A morphological black-hat filter highlights dark boundaries between touching grains. Removing these boundaries and opening the remaining mask separates narrow connections.
+4. **Seed generation:** Extract h-maxima from the distance transform. Ensure each foreground connected component has at least one seed. Windowed morphological reconstruction avoids unnecessary full-image processing.
+5. **Region growth:** Use SciPy's image foresting transform watershed with a distance- and intensity-based relief. Restrict labels to the foreground mask.
+6. **Region merging:** Merge adjacent regions sharing sufficiently wide, low-contrast boundaries to reduce over-segmentation.
+7. **Shape refinement:** Split compound regions at deep concavities or distance maxima and merge compatible fragments when the area-weighted rectangular fill ratio improves.
+8. **Geometry:** Extract minimum-area rotated rectangles from smoothed regions. Filter small components and normalize the major-axis orientation to the interval [0, 180) degrees, clockwise in image coordinates.
 
-Napomene:
+All tunable parameters are centralized in [particles/config.py](particles/config.py).
 
-- V3 i V5 su najteže: tu se velike svijetle mase u referentnim anotacijama dijele
-  po jedva vidljivim granicama zrna, koje se po boji/osvjetljaju gotovo ne
-  razlikuju od samih čestica.
-- Parametri su birani tako da maksimizuju `mean_f1` na ovih 6 slika. Susjedne
-  vrijednosti većine parametara daju 0.69–0.70, ali neki su osjetljiviji
-  (`crack_radius` ±1 → ~0.67, `blur_sigma` ±0.1 → ~0.68–0.69). Rezultat je,
-  dakle, podešen na ove slike i na novim slikama realno je očekivati nešto niži.
-- Bajt-identični CSV-ovi (i isti `mean_f1`) dobijeni su na Windows 11 i
-  Ubuntu 24.04, sa verzijama iz `requirements.txt`, sa NumPy 2.5.5 + SciPy
-  1.18.1 i sa OpenCV 4.14. Neke druge verzije biblioteka mogle bi zbog sitnih
-  numeričkih razlika pomjeriti rezultat za nekoliko hiljaditih.
+## Repository structure
 
-## Kako algoritam radi
+```text
+detect.py                 CLI, parallel processing and visualization
+grade.py                  Assignment-provided evaluation script
+particles/
+  config.py               Algorithm parameters
+  segmentation.py         Main segmentation pipeline
+  morphology.py           Reconstruction, h-maxima and region adjacency
+  refinement.py           Shape-based splitting and merging
+  geometry.py             Oriented bounding box extraction
+  io.py                   Image loading and CSV serialization
+tests/test_pipeline.py    Unit and integration tests
+images/                   Supplied microscopy images
+gt/                       Supplied reference annotations
+predictions/              Stored prediction CSVs
+docs/                     Portfolio visualizations
+```
 
-1. **Slika "bakarnosti".** Slika se prebaci u Lab prostor i računa se
-   `L* + w·(a* − 128)` — čestice su istovremeno svjetlije i crvenije od
-   sivo-zelene izolacije, pa ova kombinacija razdvaja klase bolje od samog
-   osvjetljaja. Slika se blago zamuti (Gauss) i normalizuje na 0–255 po
-   percentilima, pa prag ne zavisi od ukupne osvijetljenosti snimka. Ako slika
-   nema kontrasta (npr. prazna slika), ne prijavljuje se ništa.
-2. **Maska čestica.** Otsu prag po slici (+ pomak), otvaranje uklanja sitne
-   svijetle mrlje, a male tamne rupe unutar čestica se popunjavaju.
-3. **Pukotine.** Morfološki *black-hat* filtar ističe tanke strukture tamnije od
-   okoline — upravo uske pukotine između čestica koje se dodiruju. Oduzimanjem
-   pukotina od maske i otvaranjem dobija se "jezgro" u kome su dodirujuće
-   čestice razdvojene i na mjestima gdje pukotina nije potpuno tamna (uski vratovi
-   se presijeku).
-4. **Sjemena.** Sjemena su h-maksimumi distance transforma jezgra (centri
-   "ispupčenja" koja su značajno deblja od veze sa susjedom); svaki dovoljno
-   veliki komad jezgra bez svog maksimuma dobija dodatno sjeme. Svaka
-   komponenta maske garantovano dobija bar jedno sjeme, pa nijedna čestica ne
-   nestaje. Morfološka rekonstrukcija za h-maksimume radi se posebno za svaku
-   komponentu (u njenom prozoru), što je ~10× brže od rekonstrukcije cijele
-   slike, a daje identičan rezultat.
-5. **Rast regiona (IFT watershed).** Sjemena se šire unutar maske pomoću
-   `scipy.ndimage.watershed_ift`. Cijena koraka između dva susjedna piksela je
-   *razlika* reljefa `−distanca − w·svjetlina`, pa se regioni susreću tamo gdje
-   se reljef naglo mijenja — na tamnim pukotinama i oštrim prelazima svjetline.
-   Pozadina ima maksimalnu cijenu i nema sjeme, tako da se labele ne "prelivaju"
-   između odvojenih čestica.
-6. **Spajanje.** Susjedni regioni koji se dodiruju dugom granicom (u odnosu na
-   širinu manjeg) bez tamne pukotine se spajaju — to poništava prekomjerno
-   cijepanje velikih zrna nepravilnog oblika.
-7. **Popravka oblika.** Ručno označene čestice su kompaktne: popunjavaju ~70 %
-   svog minimalnog pravougaonika ("fill ratio" = površina / površina
-   `minAreaRect`). Tri koraka koriste tu mjeru, a svaka promjena se prihvata
-   samo ako jasno poboljša fill ratio ponderisan površinom:
-   - **rez između konkavnosti** — region koji slabo popunjava pravougaonik i ima
-     dvije duboke, bliske konkavnosti (`cv2.convexityDefects`) presiječe se
-     pravom linijom između njih (klasičan potpis dvije slijepljene čestice);
-   - **spajanje u pravougaonik** — dva susjedna regiona bez tamne granice čija
-     unija bolje popunjava zajednički pravougaonik od djelova se spajaju (npr.
-     čestica presječena po dijagonali);
-   - **dijeljenje po maksimumima** — region koji je i dalje loše pravougaon
-     dijeli se po h-maksimumima svog distance transforma (h ∈ {3, 5, 8}); bira
-     se podjela sa najboljim fill ratio-m.
-8. **Boxovi.** Za svaki povezani region: `area_px` = broj piksela, a
-   `cv2.minAreaRect` na blago zaglađenom regionu (Gauss σ = 1.5, prag 0.5) daje
-   centar, stranice i ugao — tako pojedinačni piksel koji štrči ne povećava
-   box. Ugao se svodi na pravac duže strane u opsegu [0, 180) (od +x ka +y, tj.
-   u smjeru kazaljke na slici). Regioni manji od `min_area` piksela se ne
-   prijavljuju (zanemarljiv uticaj na metriku ponderisanu površinom, a
-   smanjuju šum).
+## Evaluation
 
-Svi parametri su u [particles/config.py](particles/config.py), sa komentarom
-šta rade. Podešeni su pretragom nad datim slikama, ocjenjujući rezultat
-skriptom `grade.py`; sam algoritam ne koristi referentne anotacije.
+The following results were recorded in the original project documentation for the stored predictions using default parameters.
+
+| Image | Predictions | Reference particles | Mean F1 |
+| --- | ---: | ---: | ---: |
+| V1 | 800 | 737 | 0.7954 |
+| V2 | 947 | 913 | 0.7830 |
+| V3 | 524 | 463 | 0.5841 |
+| V4 | 833 | 858 | 0.7418 |
+| V5 | 429 | 399 | 0.5653 |
+| V6 | 566 | 558 | 0.7560 |
+| **Average** | | | **0.7043** |
+
+**Limitations:** Parameters were tuned on these same six images. The reported score is therefore an in-sample result, not an independent test-set benchmark. Performance on unseen images may be lower. V3 and V5 contain weak grain boundaries that are difficult to separate with intensity-based methods. The original documentation reports 7–20 seconds per image and approximately 21 seconds for the parallel batch; runtime depends on hardware and dependency versions.
+
+The original project reports testing on Windows 11 (Python 3.11) and Ubuntu 24.04 (Python 3.12). See the dependency file for current version constraints; reproduce the evaluation locally before relying on exact scores across environments.
+
+## Further work
+
+- Evaluate on a separate, unseen microscopy dataset.
+- Measure sensitivity to illumination and parameter changes.
+- Compare the classical pipeline with learning-based instance segmentation.
+- Profile memory and processing time on larger batches.
+
+## Attribution and data
+
+The microscopy images, reference annotations and grading script were supplied with the original university assignment. Their redistribution and reuse are subject to the original material's permissions; no third-party rights are claimed here.
